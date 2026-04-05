@@ -69,8 +69,6 @@ def main() -> None:
 
     print(f"\nDone. Index saved to {corpus_dir}/faiss.index")
     print(f"Model name saved to {corpus_dir}/dense_model_name.txt")
-    print("\nNext: run experiments with dense retrieval:")
-    print("  uv run python scripts/run_experiments.py --retriever dense --no_gold_evidence")
 
 
 if __name__ == "__main__":
