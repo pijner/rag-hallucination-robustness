@@ -1,0 +1,49 @@
+# Report
+report/
+
+# Results
+results/
+
+# Corpus
+data/corpus/
+
+# Virtual environments
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Model weights and artifacts
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.npy
+*.npz
+
+# HuggingFace cache
+**/hf_cache/*
+.cache/
+
+# Experiment outputs
+**/runs/*
+outputs/
+checkpoints/
+
+
+# Streamlit
+.streamlit/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo

@@ -1,0 +1,36 @@
+[project]
+name = "hallucination-detection"
+version = "0.1.0"
+description = "Hallucination detection under retrieval corruption - ECE657D research project"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "torch",
+    "transformers",
+    "datasets>=2.14.0,<3.0.0",
+    "accelerate",
+"sentence-transformers",
+    "faiss-cpu",
+    "streamlit",
+    "hdm2",
+    "scikit-learn",
+    "numpy",
+    "pandas",
+    "sentencepiece",
+    "tqdm",
+    "matplotlib>=3.10.8",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "ruff",
+    "mypy",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
