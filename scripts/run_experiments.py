@@ -13,7 +13,7 @@ Usage (full sweep):
         --output_dir results
 
 Results are saved incrementally after each experiment run so partial results
-survive crashes. Output: results/results.json (or results/results.csv).
+survive crashes. Output: <output_dir>/results.json (or results.csv).
 """
 
 import argparse

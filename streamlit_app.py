@@ -18,8 +18,8 @@ st.markdown(
 # Load results
 # ---------------------------------------------------------------------------
 RESULT_FILES = {
-    ("nli", "gold"): "results/results.json",
-    ("nli", "dense"): "results/dense/results.json",
+    ("nli", "gold"): "results/nli_gold/results.json",
+    ("nli", "dense"): "results/nli_dense/results.json",
     ("hallucinot", "gold"): "results/hallucinot_gold/results.json",
     ("hallucinot", "dense"): "results/hallucinot_dense/results.json",
 }

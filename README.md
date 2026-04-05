@@ -52,12 +52,12 @@ uv run python scripts/build_dense_index.py --corpus_dir data/corpus
 
 **NLI — gold evidence:**
 ```bash
-uv run python scripts/run_experiments.py --detectors nli --retriever gold --output_dir results/
+uv run python scripts/run_experiments.py --detectors nli --retriever gold --output_dir results/nli_gold/
 ```
 
 **NLI — dense retrieval:**
 ```bash
-uv run python scripts/run_experiments.py --detectors nli --retriever dense --output_dir results/dense/
+uv run python scripts/run_experiments.py --detectors nli --retriever dense --output_dir results/nli_dense/
 ```
 
 **HalluciNot — gold evidence:**
