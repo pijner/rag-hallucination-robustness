@@ -4,8 +4,24 @@ ECE657D Research Project — Evaluating robustness and calibration of hallucinat
 
 ## Setup
 
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) if not already available:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+On Ubuntu/Debian, install the `liblzma` system library first (required by the HuggingFace `datasets` package):
+
+```bash
+sudo apt-get install liblzma-dev xz-utils
+```
+
+Then install Python and project dependencies (Python 3.12 required — 3.13+ breaks PyTorch):
+
 ```bash
 cd project
+uv python install 3.12.3
+uv python pin 3.12.3
 uv sync
 ```
 
@@ -24,9 +40,8 @@ project/
 │   ├── build_corpus.py        # Build passage corpus from FEVER + wiki_pages
 │   ├── build_dense_index.py   # Build FAISS index from corpus
 │   └── run_experiments.py     # Sweep runner
-├── data/corpus/               # Pre-built corpus + FAISS index
+├── data/corpus/               # Generated corpus + FAISS index
 ├── results/                   # Experiment outputs (all 80 conditions)
-├── report/                    # LaTeX report, figures, results CSV
 └── streamlit_app.py           # Interactive results dashboard
 ```
 
