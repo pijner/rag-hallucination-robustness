@@ -1,0 +1,350 @@
+\documentclass[11pt, letterpaper]{article}
+
+\topmargin 0in \textheight 9in \textwidth 6.7in \evensidemargin -.21in \oddsidemargin -.21in \columnsep 0.3in
+
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{xcolor}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!70!black,
+    urlcolor=blue!70!black,
+    citecolor=blue!70!black
+}
+\usepackage{geometry}
+\geometry{
+  letterpaper,
+  total={170mm,257mm},
+  left=20mm,
+  top=20mm,
+  bottom=20mm
+}
+
+\usepackage[style=ieee, maxnames=3, minnames=1, doi=false, url=false]{biblatex}
+\addbibresource{references.bib}
+\usepackage{longtable}
+\usepackage{appendix}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\begin{document}
+
+\pagestyle{empty}
+
+{\Large
+\begin{center}
+\noindent \textbf{ECE 657D: Research Project} \\[1pt]
+\end{center}
+}
+{\large
+\begin{center}
+    \noindent \textbf{Hallucination Detection Under Retrieval Corruption} \\[4pt]
+\end{center}
+\noindent Prahar Ijner \quad | \quad 21104712 \hfill
+\noindent University of Waterloo \quad | \quad Winter 2026 \\[2pt]
+\noindent \url{https://git.uwaterloo.ca/deep-learning-w26/grad/p2ijner/-/tree/main/project}
+}
+
+\vskip 1em
+\hrule
+\vskip 1em
+
+\section*{Abstract}
+Hallucination detectors for RAG systems are almost always benchmarked under clean retrieval, which doesn't reflect production conditions. We evaluate two detectors---a fine-tuned DeBERTa NLI cross-encoder and HalluciNot (HDM-2)---on FEVER under four corruption regimes at five severity levels, across both gold and dense retrieval (80 conditions total). The main finding is that only distractor injection causes severe degradation; contradictory evidence and passage reordering have almost no effect on either detector. NLI outperforms HalluciNot throughout and is better calibrated, but both models' confidence scores break down under heavy corruption.
+
+\section*{Introduction}
+LLMs are prone to hallucination \cite{huang_retrieval-augmented_2025}, and RAG pipelines try to address this by grounding generation in retrieved documents \cite{lewis_retrieval-augmented_2021}. But retrieval is rarely perfect---passages can be irrelevant, partially missing, or contradictory---and hallucination detectors are typically evaluated without accounting for this. The question we study is whether detectors that look reliable on clean benchmarks stay reliable when the context is noisy.
+
+We evaluate two detector families across a controlled corruption sweep: a cross-encoder NLI model and the off-the-shelf HalluciNot system \cite{paudel_hallucinot_2025}. The evaluation covers four corruption strategies at five severity levels under two retrieval modes, with both detection and calibration metrics reported.
+
+\section*{Related Work}
+RAG grounds generation in retrieved evidence, but retrieval quality is a key bottleneck \cite{lewis_retrieval-augmented_2021, huang_retrieval-augmented_2025}. NLI-based verifiers treat a generated claim as a hypothesis and retrieved context as a premise; this framing has been validated on FEVER \cite{thorne_fever_2018}. HalluciNot \cite{paudel_hallucinot_2025} extends this with a dual-pathway model combining context consistency with a common-knowledge prior. Both approaches are evaluated on clean benchmarks.
+
+Calibration is also important for detector usefulness. \cite{guo_calibration_2017} showed that neural classifiers are often overconfident, and a poorly calibrated hallucination score can cause systematic failures in downstream gating decisions. Whether corruption worsens miscalibration has not been studied before.
+
+\section*{Method}
+
+\paragraph{Dataset.}
+We use the FEVER labeled development split, keeping only SUPPORTS (negative) and REFUTES (positive/hallucinated) claims. Gold evidence retrieval yields 13{,}043 (claim, evidence) pairs; dense retrieval covers 22{,}258 claims since exact annotation matches are not required.
+
+\paragraph{Retrieval.}
+\textbf{Gold evidence} uses FEVER ground-truth annotation sentences padded with adjacent sentences from the same Wikipedia page to reach $k{=}5$ passages---a controlled upper bound on retrieval quality. \textbf{Dense retrieval} uses a FAISS flat inner-product index over 221{,}977 Wikipedia sentences encoded with \texttt{multi-qa-MiniLM-L6-cos-v1} \cite{reimers_sentence-bert_2019}, retrieving the top-$k$ passages per claim using cosine similarity. Corruption is applied identically in both modes.
+
+\paragraph{Detectors.}
+\textbf{NLI:} We use \texttt{DeBERTa-v3-base-mnli-fever-anli} \cite{he_debertav3_2023}, fine-tuned on MNLI, FEVER-NLI, and ANLI. Given a (context, claim) pair the model outputs logits over \{entailment, neutral, contradiction\}; we use the contradiction probability $p_\text{contra}$ as a continuous hallucination score and threshold at 0.5 for binary prediction.
+\textbf{HalluciNot:} HDM-2 \cite{paudel_hallucinot_2025} takes a (prompt, context, response) triple and returns \texttt{adjusted\_hallucination\_severity} $\in [0,1]$, thresholded at 0.5.
+
+\paragraph{Corruption Strategies.}
+Each strategy is swept over $\ell \in \{0.0, 0.25, 0.5, 0.75, 1.0\}$:
+\textbf{Distractor injection} replaces a fraction $\ell$ of retrieved passages with passages from a pool of Wikipedia sentences unlinked to FEVER claims.
+\textbf{Evidence dropout} independently discards each passage with probability $\ell$; if all passages are dropped the original context is restored as a fallback.
+\textbf{Contradictory distractor} appends $c = \text{round}(3\ell) \in \{0,1,2,2,3\}$ passages from REFUTES-annotated evidence to simulate conflicting context.
+\textbf{Position perturbation} randomly shuffles passage order, since both detectors concatenate passages into a single string.
+
+\paragraph{Metrics.}
+Accuracy, F1 (macro), AUROC, AUPRC, ECE (10 bins), and Brier score are reported per condition.
+
+\section*{Experiments and Results}
+
+\paragraph{Setup.}
+2 detectors $\times$ 2 retrieval modes $\times$ 4 strategies $\times$ 5 levels $= 80$ conditions, seed 42 throughout. Gold evidence results are reported in the tables below; dense retrieval is compared in \autoref{tab:summary}. Robustness curves and the full results table are in the Appendix.
+
+\paragraph{Detection Performance.}
+\autoref{tab:distractor} shows results under distractor injection. At baseline, NLI outperforms HalluciNot by about 6pp in accuracy (93.1\% vs.\ 86.8\%) and maintains a higher AUROC throughout. Both degrade as more passages are replaced with irrelevant text, but HalluciNot falls faster---at $\ell{=}1.0$ its F1 collapses to 0.431, suggesting it predicts one class almost exclusively once context is uniformly uninformative. NLI's AUROC is still 0.758 at full corruption, which is well above chance but a large drop from 0.979 at baseline.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Detection performance under distractor injection (gold evidence, $n{=}13{,}043$).}
+\label{tab:distractor}
+\begin{tabular}{llcccc}
+\toprule
+Detector & $\ell$ & Acc & F1 & AUROC & AUPRC \\
+\midrule
+NLI & 0.00 & 0.931 & 0.929 & 0.979 & 0.978 \\
+NLI & 0.25 & 0.930 & 0.928 & 0.977 & 0.976 \\
+NLI & 0.50 & 0.919 & 0.917 & 0.973 & 0.971 \\
+NLI & 0.75 & 0.879 & 0.874 & 0.954 & 0.953 \\
+NLI & 1.00 & 0.680 & 0.658 & 0.758 & 0.754 \\
+\midrule
+HalluciNot & 0.00 & 0.868 & 0.860 & 0.931 & 0.917 \\
+HalluciNot & 0.25 & 0.836 & 0.826 & 0.912 & 0.899 \\
+HalluciNot & 0.50 & 0.819 & 0.802 & 0.904 & 0.890 \\
+HalluciNot & 0.75 & 0.761 & 0.715 & 0.888 & 0.872 \\
+HalluciNot & 1.00 & 0.593 & 0.431 & 0.701 & 0.674 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\autoref{tab:summary} compares AUROC across all strategies. The contrast between distractor injection and the other three is striking. Evidence dropout causes moderate degradation peaking at $\ell{=}0.75$ (NLI: 0.979$\to$0.940, HalluciNot: 0.931$\to$0.871), with both recovering to baseline at $\ell{=}1.0$ due to the fallback---a design artifact worth noting. Contradictory distractors and position perturbation have essentially no effect.
+
+\begin{table}[H]
+\centering
+\small
+\caption{AUROC at baseline and worst-case severity across all strategies. $^\dagger$Evidence dropout worst case is $\ell{=}0.75$ since $\ell{=}1.0$ triggers fallback.}
+\label{tab:summary}
+\begin{tabular}{llcccc}
+\toprule
+ & & \multicolumn{2}{c}{Gold} & \multicolumn{2}{c}{Dense} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+Strategy & Detector & $\ell{=}0$ & worst & $\ell{=}0$ & worst \\
+\midrule
+Distractor inj.      & NLI        & 0.979 & 0.758 & 0.948 & 0.748 \\
+                     & HalluciNot & 0.931 & 0.701 & 0.897 & 0.722 \\
+\midrule
+Evidence drop.$^\dagger$ & NLI    & 0.979 & 0.940 & 0.948 & 0.900 \\
+                     & HalluciNot & 0.931 & 0.871 & 0.897 & 0.837 \\
+\midrule
+Contradictory dist.  & NLI        & 0.976 & 0.971 & 0.948 & 0.941 \\
+                     & HalluciNot & 0.931 & 0.917 & 0.897 & 0.891 \\
+\midrule
+Position perturb.    & NLI        & 0.979 & 0.979 & 0.948 & 0.949 \\
+                     & HalluciNot & 0.931 & 0.933 & 0.897 & 0.894 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Calibration.}
+\autoref{tab:calibration} shows ECE and Brier score for distractor injection. NLI is much better calibrated at baseline (ECE 0.043 vs.\ 0.113). Both worsen as corruption increases---by $\ell{=}1.0$ NLI's ECE reaches 0.165 and HalluciNot's 0.180. The gap mostly closes, which is not encouraging: it suggests both models' confidence scores stop reflecting anything meaningful once context is fully corrupted.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Calibration under distractor injection (gold retrieval). Lower is better.}
+\label{tab:calibration}
+\begin{tabular}{llcc}
+\toprule
+Detector & $\ell$ & ECE $\downarrow$ & Brier $\downarrow$ \\
+\midrule
+NLI        & 0.00 & 0.043 & 0.056 \\
+NLI        & 1.00 & 0.165 & 0.232 \\
+HalluciNot & 0.00 & 0.113 & 0.114 \\
+HalluciNot & 1.00 & 0.180 & 0.254 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section*{Discussion}
+The clearest result is that distractor injection is the only corruption that actually matters. Once passages are replaced with irrelevant text, neither detector has useful signal---and at full corruption both collapse. The degradation is steeper for HalluciNot; we suspect its severity score saturates toward one end of the scale when context is uniformly uninformative.
+
+The robustness to contradictory distractors was the most surprising result. We expected appended contradictions to confuse both models, but AUROC drops by only 0.8pp for NLI and 1.4pp for HalluciNot even at the highest severity. One explanation is that both models effectively attend to the most entailment-consistent passage and ignore the rest, especially since gold evidence is always placed first in our construction. If that's right, these detectors may be more robust to adversarial evidence injection than expected.
+
+Position perturbation has no effect at all, which is expected given that both models flatten passages into a single string before encoding. The self-attention over the full context handles arbitrary token ordering.
+
+On calibration, the NLI model's advantage at baseline is practically relevant---downstream gating decisions based on a score that starts at ECE 0.043 are more reliable than those using a score at 0.113. The convergence under heavy corruption is less relevant in practice, since you would presumably not deploy a detector in conditions where accuracy is already near chance.
+
+One limitation is that dense retrieval here uses a single encoder model; a retriever with worse recall would shift the baselines further down. We also treat detectors as black boxes and don't inspect which parts of the corrupted context they attend to, which would be a natural follow-up.
+
+\section*{Conclusion}
+We ran a controlled robustness study of two hallucination detectors under retrieval corruption on FEVER. Across 80 conditions, distractor injection is the dominant failure mode---replacing retrieved passages with irrelevant text breaks both detectors, with HalluciNot degrading more severely. Contradictions and reordering have almost no effect. NLI is stronger and better calibrated throughout, but both models' scores become unreliable under heavy corruption. The practical implication is that retrieval recall matters more than detector robustness: no detector can recover from context that contains no relevant signal.
+
+\section*{Acknowledgments}
+Experiments were run on two NVIDIA RTX 3060 12\,GB GPUs. Code and results are available at \url{https://git.uwaterloo.ca/deep-learning-w26/grad/p2ijner/-/tree/main/project}.
+
+\newpage
+\begin{appendices}
+
+\section{Robustness Curves}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{figures/auroc.png}
+    \caption{AUROC vs.\ corruption severity. Solid lines: gold retrieval. Dashed lines: dense retrieval. The recovery at $\ell{=}1.0$ for evidence dropout is the fallback artifact.}
+    \label{fig:auroc}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{figures/accuracy.png}
+    \caption{Accuracy vs.\ corruption severity for all four strategies.}
+    \label{fig:accuracy}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{figures/f1.png}
+    \caption{F1 vs.\ corruption severity. HalluciNot's F1 collapse under full distractor injection is visible in the top-left panel.}
+    \label{fig:f1}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{figures/auprc.png}
+    \caption{AUPRC vs.\ corruption severity for all four strategies.}
+    \label{fig:auprc}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{figures/calibration.png}
+    \caption{ECE (left) and Brier score (right) vs.\ distractor injection severity.}
+    \label{fig:calibration}
+\end{figure}
+
+\newpage
+\section{Full Numerical Results}
+
+All 80 experiment conditions. HDM = HalluciNot (HDM-2).
+
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{llllccccccc}
+\toprule
+Det. & Ret. & Strategy & $\ell$ & Acc & F1 & AUROC & AUPRC & ECE & Brier & $n$ \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+NLI & gold & Distractor Inj. & 0.00 & 0.931 & 0.929 & 0.979 & 0.978 & 0.043 & 0.056 & 13043 \\
+NLI & gold & Distractor Inj. & 0.25 & 0.930 & 0.928 & 0.977 & 0.976 & 0.039 & 0.057 & 13043 \\
+NLI & gold & Distractor Inj. & 0.50 & 0.919 & 0.917 & 0.973 & 0.971 & 0.046 & 0.064 & 13043 \\
+NLI & gold & Distractor Inj. & 0.75 & 0.879 & 0.874 & 0.954 & 0.953 & 0.066 & 0.092 & 13043 \\
+NLI & gold & Distractor Inj. & 1.00 & 0.680 & 0.657 & 0.758 & 0.754 & 0.165 & 0.232 & 13043 \\
+\midrule
+NLI & gold & Evidence Drop. & 0.00 & 0.931 & 0.929 & 0.979 & 0.978 & 0.043 & 0.056 & 13043 \\
+NLI & gold & Evidence Drop. & 0.25 & 0.897 & 0.892 & 0.965 & 0.963 & 0.064 & 0.083 & 13043 \\
+NLI & gold & Evidence Drop. & 0.50 & 0.859 & 0.847 & 0.945 & 0.946 & 0.096 & 0.115 & 13043 \\
+NLI & gold & Evidence Drop. & 0.75 & 0.848 & 0.829 & 0.940 & 0.943 & 0.112 & 0.126 & 13043 \\
+NLI & gold & Evidence Drop. & 1.00 & 0.931 & 0.929 & 0.979 & 0.978 & 0.043 & 0.056 & 13043 \\
+\midrule
+NLI & gold & Contradictory & 0.00 & 0.925 & 0.923 & 0.976 & 0.975 & 0.043 & 0.060 & 13043 \\
+NLI & gold & Contradictory & 0.25 & 0.925 & 0.923 & 0.976 & 0.975 & 0.043 & 0.060 & 13043 \\
+NLI & gold & Contradictory & 0.50 & 0.925 & 0.923 & 0.976 & 0.975 & 0.043 & 0.060 & 13043 \\
+NLI & gold & Contradictory & 0.75 & 0.919 & 0.916 & 0.973 & 0.972 & 0.045 & 0.063 & 13043 \\
+NLI & gold & Contradictory & 1.00 & 0.911 & 0.907 & 0.971 & 0.970 & 0.049 & 0.068 & 13043 \\
+\midrule
+NLI & gold & Position Perturb. & 0.00 & 0.931 & 0.929 & 0.979 & 0.978 & 0.043 & 0.056 & 13043 \\
+NLI & gold & Position Perturb. & 0.25 & 0.933 & 0.930 & 0.979 & 0.978 & 0.042 & 0.055 & 13043 \\
+NLI & gold & Position Perturb. & 0.50 & 0.933 & 0.930 & 0.979 & 0.978 & 0.042 & 0.055 & 13043 \\
+NLI & gold & Position Perturb. & 0.75 & 0.933 & 0.930 & 0.979 & 0.978 & 0.042 & 0.055 & 13043 \\
+NLI & gold & Position Perturb. & 1.00 & 0.933 & 0.930 & 0.979 & 0.978 & 0.042 & 0.055 & 13043 \\
+\midrule
+NLI & dense & Distractor Inj. & 0.00 & 0.885 & 0.886 & 0.948 & 0.945 & 0.077 & 0.096 & 22258 \\
+NLI & dense & Distractor Inj. & 0.25 & 0.878 & 0.880 & 0.944 & 0.940 & 0.078 & 0.101 & 22258 \\
+NLI & dense & Distractor Inj. & 0.50 & 0.879 & 0.881 & 0.945 & 0.941 & 0.077 & 0.099 & 22258 \\
+NLI & dense & Distractor Inj. & 0.75 & 0.856 & 0.858 & 0.934 & 0.933 & 0.086 & 0.114 & 22258 \\
+NLI & dense & Distractor Inj. & 1.00 & 0.671 & 0.662 & 0.748 & 0.751 & 0.162 & 0.234 & 22258 \\
+\midrule
+NLI & dense & Evidence Drop. & 0.00 & 0.885 & 0.886 & 0.948 & 0.945 & 0.077 & 0.096 & 22258 \\
+NLI & dense & Evidence Drop. & 0.25 & 0.856 & 0.854 & 0.931 & 0.926 & 0.097 & 0.119 & 22258 \\
+NLI & dense & Evidence Drop. & 0.50 & 0.822 & 0.813 & 0.908 & 0.904 & 0.124 & 0.147 & 22258 \\
+NLI & dense & Evidence Drop. & 0.75 & 0.807 & 0.791 & 0.900 & 0.898 & 0.141 & 0.161 & 22258 \\
+NLI & dense & Evidence Drop. & 1.00 & 0.885 & 0.886 & 0.948 & 0.945 & 0.077 & 0.096 & 22258 \\
+\midrule
+NLI & dense & Contradictory & 0.00 & 0.885 & 0.886 & 0.948 & 0.945 & 0.077 & 0.096 & 22258 \\
+NLI & dense & Contradictory & 0.25 & 0.876 & 0.878 & 0.942 & 0.941 & 0.079 & 0.102 & 22258 \\
+NLI & dense & Contradictory & 0.50 & 0.875 & 0.877 & 0.942 & 0.941 & 0.076 & 0.102 & 22258 \\
+NLI & dense & Contradictory & 0.75 & 0.875 & 0.877 & 0.942 & 0.941 & 0.076 & 0.102 & 22258 \\
+NLI & dense & Contradictory & 1.00 & 0.870 & 0.871 & 0.941 & 0.941 & 0.073 & 0.103 & 22258 \\
+\midrule
+NLI & dense & Position Perturb. & 0.00 & 0.885 & 0.886 & 0.948 & 0.945 & 0.077 & 0.096 & 22258 \\
+NLI & dense & Position Perturb. & 0.25 & 0.886 & 0.887 & 0.949 & 0.946 & 0.075 & 0.095 & 22258 \\
+NLI & dense & Position Perturb. & 0.50 & 0.886 & 0.887 & 0.949 & 0.946 & 0.075 & 0.095 & 22258 \\
+NLI & dense & Position Perturb. & 0.75 & 0.886 & 0.887 & 0.949 & 0.946 & 0.075 & 0.095 & 22258 \\
+NLI & dense & Position Perturb. & 1.00 & 0.886 & 0.887 & 0.949 & 0.946 & 0.075 & 0.095 & 22258 \\
+\midrule
+HDM & gold & Distractor Inj. & 0.00 & 0.868 & 0.860 & 0.931 & 0.917 & 0.113 & 0.114 & 13043 \\
+HDM & gold & Distractor Inj. & 0.25 & 0.836 & 0.826 & 0.912 & 0.899 & 0.108 & 0.129 & 13043 \\
+HDM & gold & Distractor Inj. & 0.50 & 0.819 & 0.802 & 0.904 & 0.890 & 0.129 & 0.141 & 13043 \\
+HDM & gold & Distractor Inj. & 0.75 & 0.761 & 0.715 & 0.888 & 0.872 & 0.175 & 0.169 & 13043 \\
+HDM & gold & Distractor Inj. & 1.00 & 0.593 & 0.431 & 0.701 & 0.673 & 0.180 & 0.254 & 13043 \\
+\midrule
+HDM & gold & Evidence Drop. & 0.00 & 0.868 & 0.860 & 0.931 & 0.917 & 0.113 & 0.114 & 13043 \\
+HDM & gold & Evidence Drop. & 0.25 & 0.829 & 0.816 & 0.909 & 0.892 & 0.116 & 0.134 & 13043 \\
+HDM & gold & Evidence Drop. & 0.50 & 0.787 & 0.765 & 0.879 & 0.862 & 0.120 & 0.155 & 13043 \\
+HDM & gold & Evidence Drop. & 0.75 & 0.774 & 0.749 & 0.871 & 0.855 & 0.122 & 0.161 & 13043 \\
+HDM & gold & Evidence Drop. & 1.00 & 0.868 & 0.860 & 0.931 & 0.917 & 0.113 & 0.114 & 13043 \\
+\midrule
+HDM & gold & Contradictory & 0.00 & 0.868 & 0.860 & 0.931 & 0.917 & 0.113 & 0.114 & 13043 \\
+HDM & gold & Contradictory & 0.25 & 0.858 & 0.852 & 0.921 & 0.907 & 0.097 & 0.119 & 13043 \\
+HDM & gold & Contradictory & 0.50 & 0.856 & 0.850 & 0.918 & 0.905 & 0.102 & 0.121 & 13043 \\
+HDM & gold & Contradictory & 0.75 & 0.856 & 0.850 & 0.918 & 0.905 & 0.102 & 0.121 & 13043 \\
+HDM & gold & Contradictory & 1.00 & 0.851 & 0.844 & 0.917 & 0.907 & 0.105 & 0.123 & 13043 \\
+\midrule
+HDM & gold & Position Perturb. & 0.00 & 0.868 & 0.860 & 0.931 & 0.917 & 0.113 & 0.114 & 13043 \\
+HDM & gold & Position Perturb. & 0.25 & 0.864 & 0.855 & 0.933 & 0.918 & 0.119 & 0.115 & 13043 \\
+HDM & gold & Position Perturb. & 0.50 & 0.864 & 0.855 & 0.933 & 0.918 & 0.119 & 0.115 & 13043 \\
+HDM & gold & Position Perturb. & 0.75 & 0.864 & 0.855 & 0.933 & 0.918 & 0.119 & 0.115 & 13043 \\
+HDM & gold & Position Perturb. & 1.00 & 0.864 & 0.855 & 0.933 & 0.918 & 0.119 & 0.115 & 13043 \\
+\midrule
+HDM & dense & Distractor Inj. & 0.00 & 0.833 & 0.833 & 0.897 & 0.870 & 0.086 & 0.133 & 22258 \\
+HDM & dense & Distractor Inj. & 0.25 & 0.809 & 0.807 & 0.880 & 0.856 & 0.091 & 0.145 & 22258 \\
+HDM & dense & Distractor Inj. & 0.50 & 0.798 & 0.789 & 0.879 & 0.861 & 0.113 & 0.152 & 22258 \\
+HDM & dense & Distractor Inj. & 0.75 & 0.734 & 0.690 & 0.859 & 0.845 & 0.171 & 0.184 & 22258 \\
+HDM & dense & Distractor Inj. & 1.00 & 0.604 & 0.459 & 0.722 & 0.707 & 0.189 & 0.250 & 22258 \\
+\midrule
+HDM & dense & Evidence Drop. & 0.00 & 0.833 & 0.833 & 0.897 & 0.870 & 0.086 & 0.133 & 22258 \\
+HDM & dense & Evidence Drop. & 0.25 & 0.797 & 0.792 & 0.874 & 0.848 & 0.098 & 0.151 & 22258 \\
+HDM & dense & Evidence Drop. & 0.50 & 0.758 & 0.742 & 0.849 & 0.825 & 0.116 & 0.171 & 22258 \\
+HDM & dense & Evidence Drop. & 0.75 & 0.740 & 0.716 & 0.837 & 0.817 & 0.126 & 0.181 & 22258 \\
+HDM & dense & Evidence Drop. & 1.00 & 0.833 & 0.833 & 0.897 & 0.870 & 0.086 & 0.133 & 22258 \\
+\midrule
+HDM & dense & Contradictory & 0.00 & 0.833 & 0.833 & 0.897 & 0.870 & 0.086 & 0.133 & 22258 \\
+HDM & dense & Contradictory & 0.25 & 0.826 & 0.827 & 0.893 & 0.869 & 0.083 & 0.135 & 22258 \\
+HDM & dense & Contradictory & 0.50 & 0.825 & 0.824 & 0.894 & 0.872 & 0.091 & 0.136 & 22258 \\
+HDM & dense & Contradictory & 0.75 & 0.825 & 0.824 & 0.894 & 0.872 & 0.091 & 0.136 & 22258 \\
+HDM & dense & Contradictory & 1.00 & 0.823 & 0.820 & 0.891 & 0.865 & 0.098 & 0.139 & 22258 \\
+\midrule
+HDM & dense & Position Perturb. & 0.00 & 0.833 & 0.833 & 0.897 & 0.870 & 0.086 & 0.133 & 22258 \\
+HDM & dense & Position Perturb. & 0.25 & 0.821 & 0.819 & 0.894 & 0.865 & 0.097 & 0.137 & 22258 \\
+HDM & dense & Position Perturb. & 0.50 & 0.821 & 0.819 & 0.894 & 0.865 & 0.097 & 0.137 & 22258 \\
+HDM & dense & Position Perturb. & 0.75 & 0.821 & 0.819 & 0.894 & 0.865 & 0.097 & 0.137 & 22258 \\
+HDM & dense & Position Perturb. & 1.00 & 0.821 & 0.819 & 0.894 & 0.865 & 0.097 & 0.137 & 22258 \\
+\end{longtable}
+\end{center}
+
+\end{appendices}
+
+\printbibliography
+
+\end{document}
